@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nullcommit73.github.io/liburans/sitemap.xml
