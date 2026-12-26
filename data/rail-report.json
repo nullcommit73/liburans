@@ -1,0 +1,31 @@
+{
+  "built": "2026-12-26",
+  "ways": 12750,
+  "edges": 14499,
+  "samples": {
+    "LRT Jati Mulya - Cawang": {
+      "km": 18,
+      "points": 82
+    },
+    "KRL Bekasi - Manggarai": {
+      "km": 17.5,
+      "points": 82
+    },
+    "MRT Lebak Bulus - Bundaran HI": {
+      "km": 14.7,
+      "points": 66
+    },
+    "Kereta Gambir - Bandung": {
+      "km": 168.4,
+      "points": 1071
+    },
+    "Kereta Bandung - Surabaya Gubeng": {
+      "km": 697.9,
+      "points": 2674
+    },
+    "Whoosh Halim - Tegalluar": {
+      "km": 141.1,
+      "points": 369
+    }
+  }
+}

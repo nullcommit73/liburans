@@ -1,0 +1,131 @@
+{
+  "tilejson": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 19254,
+    "sample": {
+      "tiles": [
+        "https://tiles.openfreemap.org/planet/20261220_080001_pt/{z}/{x}/{y}.pbf"
+      ],
+      "layers": [
+        "aerodrome_label",
+        "aeroway",
+        "boundary",
+        "building",
+        "housenumber",
+        "landcover",
+        "landuse",
+        "mountain_peak",
+        "park",
+        "place",
+        "poi",
+        "transportation",
+        "transportation_name",
+        "water",
+        "water_name",
+        "waterway"
+      ]
+    }
+  },
+  "glyphs": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 81170
+  },
+  "photon": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 455,
+    "sample": [
+      {
+        "type": "Feature",
+        "properties": {
+          "osm_type": "N",
+          "osm_id": 12594368782,
+          "osm_key": "highway",
+          "osm_value": "bus_stop",
+          "type": "house",
+          "name": "Stasiun LRT Jati Mulya",
+          "street": "Jalan Tol Jakarta–Cikampek",
+          "district": "Jatimulya",
+          "city": "Lambangsari",
+          "county": "Kab Bekasi",
+          "state": "Jawa Barat",
+          "country": "Indonesia",
+          "postcode": "17115",
+          "countrycode": "ID"
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            107.0213813,
+            -6.2636914
+          ]
+        }
+      }
+    ]
+  },
+  "photonReverse": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 428,
+    "sample": [
+      {
+        "type": "Feature",
+        "properties": {
+          "osm_type": "N",
+          "osm_id": 11040204412,
+          "osm_key": "railway",
+          "osm_value": "stop",
+          "type": "house",
+          "name": "Cawang",
+          "street": "Jalan Letnan Jenderal MT Haryono",
+          "locality": "RW 06",
+          "district": "Kramat Jati",
+          "city": "Jakarta",
+          "state": "Jawa",
+          "country": "Indonesia",
+          "postcode": "13340",
+          "countrycode": "ID"
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.8712568,
+            -6.2457911
+          ]
+        }
+      }
+    ]
+  },
+  "motor": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 16610,
+    "sample": {
+      "km": 20.309,
+      "toll": false,
+      "shape": "~zj}J{{ackEmAbFmCdL{CpMoCjLcDdNuCzLaC~IM"
+    }
+  },
+  "toll": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 5259,
+    "sample": {
+      "km": 18.775,
+      "toll": true,
+      "shape": "pej}JecbckE}k@r`CqfCzbKkjBdpHkuAntFu`A`|"
+    }
+  },
+  "walk": {
+    "status": 200,
+    "cors": "*",
+    "bytes": 19457,
+    "sample": {
+      "km": 18.943,
+      "toll": false,
+      "shape": "~zj}J{{ackEmAbFmCdL{CpMoCjLcDdNuCzLaC~IM"
+    }
+  }
+}
