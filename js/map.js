@@ -1,175 +1,161 @@
-// Leaflet + OpenStreetMap tiles, and Nominatim search with a polite queue.
+// MapLibre wrapper with a game-like style on OpenFreeMap vector tiles.
 import { h } from './util.js';
-import { formatDistance, pathLength } from './model.js';
 
-const L = window.L;
+const lib = () => window.maplibregl;
+if (lib()) lib().setWorkerUrl(new URL('../vendor/maplibre/maplibre-gl-csp-worker.js', import.meta.url).href);
 
-export const MAP_CONFIG = {
-  tiles: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
-  search: 'https://nominatim.openstreetmap.org',
-  maxZoom: 19,
-  indonesia: [[-11.2, 95], [6.3, 141.1]]
+export const INDONESIA = [[-11.2, 95], [6.3, 141.1]];
+
+const PALETTE = {
+  dark: {
+    sea: '#18222d', land: '#2b2e36', green: '#2c3a37', urban: '#31343d', building: '#3a3e48', border: '#6d7486',
+    motorway: '#c24e66', trunk: '#b4633f', secondary: '#866536', street: '#474c59', rail: '#7d8797', text: '#e9eef2', halo: '#141b23', water: '#7f9bb5'
+  },
+  light: {
+    sea: '#aed3e6', land: '#f0f1ea', green: '#d7e6cb', urban: '#e8e7df', building: '#dddcd3', border: '#8d93a1',
+    motorway: '#f27a8d', trunk: '#f2a468', secondary: '#f0ca6b', street: '#ffffff', rail: '#8a93a3', text: '#1f2b36', halo: '#ffffff', water: '#3d6a85'
+  }
 };
 
-export function createMap(container) {
-  const notice = h('p', { class: 'map-notice', role: 'status', hidden: true });
-  const canvas = h('div', { class: 'map-canvas' });
-  const fullBtn = h('button', { type: 'button', class: 'map-btn' }, 'Layar penuh');
-  const resetBtn = h('button', { type: 'button', class: 'map-btn' }, 'Seluruh Indonesia');
-  container.classList.add('map');
-  container.replaceChildren(canvas, h('div', { class: 'map-tools' }, resetBtn, fullBtn), notice);
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const zoomed = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
 
-  const map = L.map(canvas, { maxZoom: MAP_CONFIG.maxZoom, zoomSnap: 0.25, worldCopyJump: true });
-  map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
-  const tiles = L.tileLayer(MAP_CONFIG.tiles, { maxZoom: MAP_CONFIG.maxZoom, attribution: MAP_CONFIG.attribution }).addTo(map);
-  L.control.scale({ imperial: false }).addTo(map);
-  const layer = L.layerGroup().addTo(map);
-  map.fitBounds(MAP_CONFIG.indonesia);
-
-  let failed = 0;
-  tiles.on('tileerror', () => {
-    if (++failed < 3) return;
-    notice.textContent = 'Gambar peta gagal dimuat. Periksa koneksi. Titik dan rute tetap tersimpan.';
-    notice.hidden = false;
+export function buildStyle(theme, routes = EMPTY) {
+  const c = PALETTE[theme] || PALETTE.dark;
+  const src = { source: 'omt' };
+  const road = (id, classes, color, width, minzoom = 4) => ({
+    id, type: 'line', ...src, 'source-layer': 'transportation', minzoom,
+    filter: ['match', ['get', 'class'], classes, true, false],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': color, 'line-width': width }
   });
-  tiles.on('tileload', () => { failed = 0; notice.hidden = true; });
-
-  resetBtn.addEventListener('click', () => map.fitBounds(MAP_CONFIG.indonesia));
-  const setFull = (on) => {
-    container.classList.toggle('full', on);
-    fullBtn.textContent = on ? 'Tutup layar penuh' : 'Layar penuh';
-    setTimeout(() => map.invalidateSize(), 60);
+  const label = (id, layer, filter, size, color, extra = {}) => ({
+    id, type: 'symbol', ...src, 'source-layer': layer, filter,
+    ...(extra.minzoom ? { minzoom: extra.minzoom } : {}),
+    layout: {
+      'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
+      'text-font': [extra.bold ? 'Noto Sans Bold' : 'Noto Sans Regular'],
+      'text-size': size, 'text-max-width': 8, ...(extra.layout || {})
+    },
+    paint: { 'text-color': color, 'text-halo-color': c.halo, 'text-halo-width': 1.6 }
+  });
+  return {
+    version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: {
+      omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+      routes: { type: 'geojson', data: routes }
+    },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': c.land } },
+      { id: 'green', type: 'fill', ...src, 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass'], true, false], paint: { 'fill-color': c.green } },
+      { id: 'urban', type: 'fill', ...src, 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['residential', 'commercial'], true, false], paint: { 'fill-color': c.urban } },
+      { id: 'water', type: 'fill', ...src, 'source-layer': 'water', paint: { 'fill-color': c.sea } },
+      { id: 'river', type: 'line', ...src, 'source-layer': 'waterway', minzoom: 9, paint: { 'line-color': c.sea, 'line-width': zoomed(9, 0.6, 16, 4) } },
+      { id: 'building', type: 'fill', ...src, 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': c.building } },
+      { id: 'border', type: 'line', ...src, 'source-layer': 'boundary', filter: ['all', ['<=', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': c.border, 'line-width': zoomed(3, 0.5, 10, 1.4), 'line-dasharray': [3, 2] } },
+      road('street', ['minor', 'service', 'tertiary'], c.street, zoomed(11, 0.5, 16, 7), 11),
+      road('secondary', ['secondary'], c.secondary, zoomed(8, 0.6, 16, 9), 8),
+      road('trunk', ['trunk', 'primary'], c.trunk, zoomed(5, 0.6, 10, 2, 16, 11), 5),
+      road('motorway-glow', ['motorway'], c.motorway, zoomed(5, 3, 10, 7, 16, 18), 5),
+      road('motorway', ['motorway'], c.motorway, zoomed(5, 1, 10, 2.6, 16, 12), 5),
+      road('rail', ['rail', 'transit'], c.rail, zoomed(8, 0.5, 16, 2.5), 8),
+      label('water-name', 'water_name', ['all', ['==', ['geometry-type'], 'Point']], 12, c.water),
+      label('road-name', 'transportation_name', ['has', 'name'], 11, c.text, { minzoom: 13, layout: { 'symbol-placement': 'line' } }),
+      label('station', 'poi', ['==', ['get', 'class'], 'railway'], 11, c.text, { minzoom: 12 }),
+      label('village', 'place', ['match', ['get', 'class'], ['village', 'suburb'], true, false], 11, c.text, { minzoom: 11 }),
+      label('town', 'place', ['==', ['get', 'class'], 'town'], 12, c.text, { minzoom: 8 }),
+      label('city', 'place', ['==', ['get', 'class'], 'city'], zoomed(4, 11, 10, 16), c.text, { bold: true, minzoom: 4 }),
+      label('state', 'place', ['==', ['get', 'class'], 'state'], 12, c.water, { bold: true, minzoom: 6 }),
+      { id: 'city-ring', type: 'circle', ...src, 'source-layer': 'place', minzoom: 5, maxzoom: 11, filter: ['==', ['get', 'class'], 'city'], paint: { 'circle-radius': 4, 'circle-color': c.land, 'circle-stroke-color': c.text, 'circle-stroke-width': 2.2, 'circle-translate': [0, -13] } },
+      { id: 'route-glow', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': zoomed(4, 9, 14, 18), 'line-blur': 9, 'line-opacity': theme === 'dark' ? 0.6 : 0.3 } },
+      { id: 'route-case', type: 'line', source: 'routes', filter: ['!', ['get', 'dashed']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.halo, 'line-width': zoomed(4, 5, 14, 9) } },
+      { id: 'route-line', type: 'line', source: 'routes', filter: ['!', ['get', 'dashed']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': zoomed(4, 3, 14, 6) } },
+      { id: 'route-dash', type: 'line', source: 'routes', filter: ['get', 'dashed'], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': zoomed(4, 2.5, 14, 4), 'line-dasharray': [2, 2] } }
+    ]
   };
-  // A CSS overlay instead of the Fullscreen API, which iPhone Safari lacks for plain elements.
-  fullBtn.addEventListener('click', () => setFull(!container.classList.contains('full')));
-  const onKey = (e) => { if (e.key === 'Escape' && container.classList.contains('full')) setFull(false); };
-  document.addEventListener('keydown', onKey);
+}
 
-  // The container may not be in the page yet. Frame the map once it has a real size.
-  let framed = false;
-  const resize = new ResizeObserver(() => {
-    map.invalidateSize();
-    if (framed || !container.clientWidth) return;
-    framed = true;
-    if (map.wanted) map.fitBounds(map.wanted.bounds, map.wanted.options);
-    else map.fitBounds(MAP_CONFIG.indonesia);
-  });
-  resize.observe(container);
+export const toGeo = (routes) => ({
+  type: 'FeatureCollection',
+  features: routes.filter((r) => r.line.length > 1).map((r) => ({
+    type: 'Feature',
+    properties: { color: r.color, dashed: !!r.dashed },
+    geometry: { type: 'LineString', coordinates: r.line.map(([lat, lng]) => [lng, lat]) }
+  }))
+});
+
+export function boundsOf(line) {
+  let [s, w, n, e] = [90, 180, -90, -180];
+  for (const [lat, lng] of line) { s = Math.min(s, lat); n = Math.max(n, lat); w = Math.min(w, lng); e = Math.max(e, lng); }
+  return [[w, s], [e, n]];
+}
+
+// Returns null when the browser cannot draw WebGL maps; callers keep working without one.
+export function createMap(container, { theme = 'dark', interactive = true, snapshot = false } = {}) {
+  const notice = h('p', { class: 'map-notice', role: 'status', hidden: true });
+  const fail = (text) => { notice.textContent = text; notice.hidden = false; };
+  const canvas = h('div', { class: 'map-canvas' });
+  container.replaceChildren(canvas, notice);
+  let map;
+  try {
+    map = new (lib().Map)({
+      container: canvas, style: buildStyle(theme), bounds: boundsOf(INDONESIA), interactive,
+      attributionControl: false, dragRotate: false, pitchWithRotate: false, maxZoom: 18, fadeDuration: 150,
+      canvasContextAttributes: { preserveDrawingBuffer: snapshot }
+    });
+  } catch {
+    fail('Peta ga bisa digambar di browser ini (WebGL mati). Catatan trip tetap bisa dipakai.');
+    return null;
+  }
+  map.addControl(new (lib().AttributionControl)({ compact: true, customAttribution: '© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles' }), 'bottom-right');
+  map.touchZoomRotate.disableRotation();
+  // Keep the credit folded on small maps; the (i) button still opens it.
+  if (container.clientWidth < 700 || !interactive) {
+    const fold = () => container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+    fold();
+    map.once('load', fold);
+    map.once('idle', fold);
+  }
+  map.on('error', (e) => { if (/fetch|tile|HTTP|AJAX/i.test(String(e.error?.message))) fail('Gambar peta gagal dimuat. Cek internet. Rute dan titik tetap aman.'); });
+  map.on('sourcedata', (e) => { if (e.sourceId === 'omt' && e.tile) notice.hidden = true; });
+
+  let data = EMPTY;
+  let marks = [];
+  // The container can change size when panels open.
+  const watch = new ResizeObserver(() => map.resize());
+  watch.observe(container);
+
+  const apply = () => map.getSource('routes')?.setData(data);
+  map.on('styledata', apply);
 
   return {
     map,
-    layer,
+    setRoutes(routes) { data = toGeo(routes); apply(); },
+    setTheme(next) { map.setStyle(buildStyle(next, data)); },
+    // items: {lat, lng, el, draggable, onDrag(lat, lng), anchor}
+    setMarkers(items) {
+      marks.forEach((m) => m.remove());
+      marks = items.map((item) => {
+        const marker = new (lib().Marker)({ element: item.el, draggable: !!item.draggable, anchor: item.anchor || 'center' })
+          .setLngLat([item.lng, item.lat]).addTo(map);
+        if (item.onDrag) marker.on('dragend', () => { const p = marker.getLngLat().wrap(); item.onDrag(p.lat, p.lng); });
+        return marker;
+      });
+    },
+    fit(line, { padding = 48, duration = 700, maxZoom = 14.5 } = {}) {
+      if (!line.length) return;
+      // Padding larger than the map would make MapLibre skip the move.
+      const size = [container.clientWidth, container.clientHeight];
+      const pad = typeof padding === 'number' ? { top: padding, right: padding, bottom: padding, left: padding } : { ...padding };
+      if (pad.left + pad.right > size[0] - 40) pad.left = pad.right = 20;
+      if (pad.top + pad.bottom > size[1] - 40) pad.top = pad.bottom = 20;
+      map.fitBounds(boundsOf(line), { padding: pad, duration, maxZoom });
+    },
     destroy() {
-      resize.disconnect();
-      document.removeEventListener('keydown', onKey);
-      map.stop();
-      // Leaflet 1.9 still fires a pending zoom-transition timer after remove(); this flag makes it a no-op.
-      map._animatingZoom = false;
+      watch.disconnect();
+      marks.forEach((m) => m.remove());
       map.remove();
     }
   };
-}
-
-export function pin(number, leg) {
-  return L.divIcon({ className: `pin pin-${leg}`, html: String(Number(number) || ''), iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14] });
-}
-
-function popup(point) {
-  return h('div', {},
-    h('strong', {}, point.label),
-    h('br'),
-    point.admin && [point.admin.kota, point.admin.provinsi].filter(Boolean).join(', '),
-    h('br'),
-    `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`);
-}
-
-export function drawLeg(layer, points, leg, { markers = true, draggable = false, onMove } = {}) {
-  if (points.length > 1) {
-    L.polyline(points.map((p) => [p.lat, p.lng]), { className: `route route-${leg}`, weight: 4 })
-      .bindTooltip(`${leg === 'pergi' ? 'Pergi' : 'Pulang'}: ${formatDistance(pathLength(points))} (garis lurus)`, { sticky: true })
-      .addTo(layer);
-  }
-  if (!markers) return;
-  points.forEach((p, i) => {
-    const marker = L.marker([p.lat, p.lng], { icon: pin(i + 1, leg), draggable, title: p.label, alt: p.label }).addTo(layer);
-    marker.bindPopup(popup(p));
-    if (onMove) marker.on('dragend', () => onMove(i, marker.getLatLng().wrap()));
-  });
-}
-
-export function fitPoints(map, points) {
-  if (!points.length) return;
-  map.wanted = { bounds: L.latLngBounds(points.map((p) => [p.lat, p.lng])), options: { paddingTopLeft: [32, 64], paddingBottomRight: [32, 36], maxZoom: 15 } };
-  map.fitBounds(map.wanted.bounds, map.wanted.options);
-}
-
-/* ---------- Nominatim: submit-only search, at most one request per 1.1 s, cached ---------- */
-
-const CACHE_KEY = 'liburans-geo';
-let chain = Promise.resolve();
-let lastStart = 0;
-
-function readCache() {
-  try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch { return {}; }
-}
-
-function writeCache(key, value) {
-  const cache = readCache();
-  cache[key] = value;
-  const keys = Object.keys(cache);
-  if (keys.length > 120) delete cache[keys[0]];
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* storage full */ }
-}
-
-function request(path, params) {
-  const url = `${MAP_CONFIG.search}/${path}?${new URLSearchParams({ format: 'jsonv2', addressdetails: '1', 'accept-language': 'id', ...params })}`;
-  const hit = readCache()[url];
-  if (hit) return Promise.resolve(hit);
-  const run = chain.then(async () => {
-    const wait = lastStart + 1100 - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastStart = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) throw new Error(res.status === 429 ? 'Layanan pencarian sedang membatasi permintaan.' : 'Layanan pencarian bermasalah.');
-      const data = await res.json();
-      writeCache(url, data);
-      return data;
-    } catch (err) {
-      if (err.name === 'AbortError') throw new Error('Pencarian terlalu lama, coba lagi.');
-      if (err instanceof TypeError) throw new Error('Tidak bisa terhubung ke layanan pencarian.');
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  });
-  chain = run.catch(() => {});
-  return run;
-}
-
-export function adminOf(address = {}) {
-  return {
-    kota: address.city || address.regency || address.county || address.town || address.municipality || '',
-    provinsi: address.state || ''
-  };
-}
-
-export async function searchPlaces(query) {
-  const rows = await request('search', { q: query, limit: '6', countrycodes: 'id' });
-  return rows.map((r) => ({
-    label: r.name || String(r.display_name || '').split(',')[0],
-    detail: r.display_name || '',
-    lat: Number(r.lat),
-    lng: Number(r.lon),
-    admin: adminOf(r.address)
-  })).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
-}
-
-export async function reverseLookup(lat, lng) {
-  const r = await request('reverse', { lat: lat.toFixed(5), lon: lng.toFixed(5), zoom: '16' });
-  if (!r || r.error) return null;
-  return { label: r.name || String(r.display_name || '').split(',')[0], admin: adminOf(r.address) };
 }

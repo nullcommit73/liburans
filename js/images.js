@@ -8,7 +8,7 @@ export async function preparePhoto(file) {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error(`${file.name} tidak bisa dibaca browser ini.`);
+    throw new Error(`${file.name} ga bisa dibaca browser ini.`);
   }
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');

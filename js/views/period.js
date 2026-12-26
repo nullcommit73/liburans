@@ -1,39 +1,52 @@
 import { h, field, showErrors, ask, toast, fill } from '../util.js';
 import {
   PERIOD_TYPES, validatePeriod, overlapping, computeStats, formatDistance, formatDuration, inRange,
-  periodsForDate, tripPeriod, allPoints, formatDate
+  periodsForDate, tripPeriod, formatDate
 } from '../model.js';
 import { state, savePeriod, deletePeriod, saveTrip, newId } from '../store.js';
-import { createMap, drawLeg, fitPoints } from '../map.js';
+import { setScene, tripRoutes, badge } from '../stage.js';
+import { periodStatus } from '../model.js';
 import { statusTag, tripList, wrappedCard, periodRange } from './common.js';
 
-export function periodView(root, [id], cleanups) {
+export function periodListView(root) {
+  root.append(
+    h('p', {}, h('a', { class: 'btn accent', href: '#/periode-baru' }, 'Tambah periode')),
+    state.periods.length
+      ? h('ul', { class: 'logs' }, state.periods.map((p) => h('li', {},
+        h('a', { class: 'log', href: `#/periode/${p.id}` },
+          h('span', { class: 'log-date' }, formatDate(p.start, { month: 'short', year: '2-digit' })),
+          h('span', { class: 'log-main' },
+            h('strong', {}, p.name),
+            h('span', { class: 'muted' }, `${periodRange(p)} · ${state.trips.filter((t) => t.periodId === p.id && inRange(t.startDate, p)).length} trip · ${periodStatus(p)}`))))))
+      : h('p', { class: 'empty' }, 'Belum ada periode.'));
+}
+
+export function periodView(root, [id]) {
   const period = state.periods.find((p) => p.id === id);
-  if (!period) { root.append(h('p', { class: 'empty' }, 'Periode tidak ditemukan.')); return; }
+  if (!period) { root.append(h('p', { class: 'empty' }, 'Periodenya ga ketemu.')); return; }
   const stats = computeStats(period, state.trips, state.home);
-  const mapBox = h('div');
 
   const facts = [
-    ['Perjalanan', stats.totalTrips],
+    ['Trip', stats.totalTrips],
     ['Hari aktif', stats.activeDates.length],
     ['Lokasi', stats.places.length],
-    ['Jarak garis lurus', stats.totalTrips ? formatDistance(stats.distance.total) : '-'],
+    [stats.estimated ? 'Jarak (sebagian perkiraan)' : 'Jarak rute', stats.totalTrips ? formatDistance(stats.distance.total) : '-'],
     ['Durasi', stats.durationTotal == null ? 'belum ada jam' : formatDuration(stats.durationTotal)]
   ];
 
   root.append(
     h('header', { class: 'page-head' },
       statusTag(period),
-      h('h1', {}, period.name),
+      h('h2', { class: 'big' }, period.name),
       h('p', { class: 'hero-range' }, periodRange(period)),
       period.description && h('p', {}, period.description),
       h('div', { class: 'row' },
-        h('a', { class: 'btn accent', href: `#/trip-baru?periode=${period.id}` }, 'Catat perjalanan'),
+        h('a', { class: 'btn accent', href: `#/trip-baru?periode=${period.id}` }, 'Catat trip'),
         h('a', { class: 'btn ghost', href: `#/periode/${period.id}/edit` }, 'Ubah'),
         h('button', {
           type: 'button', class: 'btn ghost',
           onclick: async () => {
-            const ok = await ask('Hapus periode ini?', 'Perjalanan tidak ikut terhapus, hanya menjadi tanpa periode.', [{ label: 'Hapus periode', value: true, kind: 'danger' }]);
+            const ok = await ask('Hapus periode ini?', 'Trip ga ikut kehapus, hanya menjadi tanpa periode.', [{ label: 'Hapus periode', value: true, kind: 'danger' }]);
             if (!ok) return;
             await deletePeriod(period.id);
             toast('Periode dihapus.');
@@ -42,21 +55,14 @@ export function periodView(root, [id], cleanups) {
         }, 'Hapus'))),
     wrappedCard(period),
     h('dl', { class: 'facts' }, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
-    h('section', {}, h('h2', {}, 'Peta periode'), mapBox),
-    h('section', {}, h('h2', {}, 'Perjalanan'), tripList(stats.trips, 'Belum ada perjalanan di periode ini.')));
+    h('section', {}, h('h2', {}, 'Trip'), tripList(stats.trips, 'Belum ada trip di periode ini.')));
 
-  const view = createMap(mapBox);
-  cleanups.push(view.destroy);
-  for (const t of stats.trips) {
-    drawLeg(view.layer, t.legs.pergi, 'pergi');
-    drawLeg(view.layer, t.legs.pulang, 'pulang', { markers: false });
-  }
-  fitPoints(view.map, stats.trips.flatMap(allPoints));
+  setScene({ routes: stats.trips.flatMap(tripRoutes), markers: stats.trips.map((t) => badge(t, () => { location.hash = `#/trip/${t.id}`; })).filter(Boolean) });
 }
 
 export function periodFormView(root, [id]) {
   const existing = state.periods.find((p) => p.id === id);
-  if (id && !existing) { root.append(h('p', { class: 'empty' }, 'Periode tidak ditemukan.')); return; }
+  if (id && !existing) { root.append(h('p', { class: 'empty' }, 'Periodenya ga ketemu.')); return; }
   const data = existing ? { ...existing } : { id: newId(), type: 'lainnya', name: '', description: '', start: '', end: '', createdAt: Date.now() };
 
   const overlapNote = h('p', { class: 'notice', hidden: true });
@@ -64,7 +70,7 @@ export function periodFormView(root, [id]) {
     const others = data.start && data.end && data.start <= data.end ? overlapping(data, state.periods) : [];
     overlapNote.hidden = !others.length;
     overlapNote.textContent = others.length
-      ? `Tanggalnya tumpang tindih dengan ${others.map((p) => p.name).join(', ')}. Boleh disimpan, periode tiap perjalanan dipilih sendiri.`
+      ? `Tanggalnya tumpang tindih dengan ${others.map((p) => p.name).join(', ')}. Boleh disimpan, periode tiap trip dipilih sendiri.`
       : '';
   };
   const bind = (key) => (e) => { data[key] = e.target.value; checkOverlap(); };
@@ -102,8 +108,8 @@ export function periodFormView(root, [id]) {
     if (existing) {
       const leaving = state.trips.filter((t) => t.periodId === data.id && !inRange(t.startDate, data));
       if (leaving.length) {
-        const ok = await ask('Ada perjalanan di luar tanggal baru',
-          `${leaving.length} perjalanan tidak lagi dihitung di periode ini (${leaving.map((t) => formatDate(t.startDate)).join(', ')}).`,
+        const ok = await ask('Ada trip di luar tanggal baru',
+          `${leaving.length} trip ga lagi dihitung di periode ini (${leaving.map((t) => formatDate(t.startDate)).join(', ')}).`,
           [{ label: 'Simpan', value: true }]);
         if (!ok) { button.disabled = false; return; }
       }
@@ -112,13 +118,13 @@ export function periodFormView(root, [id]) {
 
     const loose = state.trips.filter((t) => !tripPeriod(t, state.periods) && periodsForDate(t.startDate, [data]).length);
     if (loose.length) {
-      const ok = await ask('Masukkan perjalanan lama?', `${loose.length} perjalanan tanpa periode ada di rentang tanggal ini.`, [{ label: 'Masukkan', value: true }]);
+      const ok = await ask('Masukkan trip lama?', `${loose.length} trip tanpa periode ada di rentang tanggal ini.`, [{ label: 'Masukkan', value: true }]);
       if (ok) for (const t of loose) await saveTrip({ ...t, periodId: data.id });
     }
     toast('Periode disimpan.');
     location.hash = `#/periode/${data.id}`;
   });
 
-  fill(root, h('h1', {}, existing ? 'Ubah periode' : 'Periode baru'), form);
+  fill(root, form);
   checkOverlap();
 }

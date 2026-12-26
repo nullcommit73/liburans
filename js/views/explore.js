@@ -57,19 +57,19 @@ export function exploreView(root) {
             type: 'button',
             class: ['day', count && 'has', d === todayJakarta() && 'today'].filter(Boolean).join(' '),
             'aria-pressed': String(filters.day === d),
-            'aria-label': `${formatDate(d)}, ${count} perjalanan`,
+            'aria-label': `${formatDate(d)}, ${count} trip`,
             onclick: () => { filters.day = filters.day === d ? '' : d; render(); }
           }, String(Number(d.slice(8))), count > 0 && h('small', {}, count));
         })));
 
     const shown = filters.day ? trips.filter((t) => coversDay(t, filters.day)) : trips;
-    heading.textContent = filters.day ? formatDate(filters.day) : `${shown.length} perjalanan`;
-    fill(listBox, tripList(shown, state.trips.length ? 'Tidak ada yang cocok dengan filter.' : 'Belum ada perjalanan.'));
+    heading.textContent = filters.day ? formatDate(filters.day) : `${shown.length} trip`;
+    fill(listBox, tripList(shown, state.trips.length ? 'Ga ada yang cocok sama filternya.' : 'Belum ada trip.'));
   }
 
   const set = (key) => (e) => { filters[key] = e.target.value; render(); };
   root.append(
-    h('h1', {}, 'Kalender'),
+    
     h('div', { class: 'filters' },
       field('Periode', h('select', { value: state.periods.some((p) => p.id === filters.period) ? filters.period : '', onchange: set('period') },
         h('option', { value: '' }, 'Semua'), state.periods.map((p) => h('option', { value: p.id }, p.name))), { id: 'f-period' }),

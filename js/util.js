@@ -6,6 +6,8 @@ export function h(tag, props = {}, ...children) {
     if (value == null || value === false) continue;
     if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
     else if (key === 'class') el.className = value;
+    // Set through the CSSOM: the page's CSP blocks style attributes.
+    else if (key === 'style') for (const [k, v] of Object.entries(value)) el.style.setProperty(k, v);
     else if (['value', 'checked', 'disabled', 'selected', 'hidden'].includes(key)) continue;
     else el.setAttribute(key, value === true ? '' : value);
   }

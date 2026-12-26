@@ -1,6 +1,6 @@
 import { h } from '../util.js';
 import {
-  formatRange, formatDistance, legDistance, periodStatus, tripPeriod, wrappedWindow, formatDate, allPoints
+  formatRange, formatDistance, legDistance, periodStatus, tripPeriod, wrappedWindow, formatDate, allPoints, routeState
 } from '../model.js';
 import { state, getFile } from '../store.js';
 
@@ -19,7 +19,7 @@ export function tripRow(trip) {
       h('span', { class: 'log-main' },
         h('strong', {}, trip.favorite ? '★ ' : '', trip.title),
         h('span', { class: 'muted' },
-          [last && `ke ${last.label}`, km > 0 && formatDistance(km), `${allPoints(trip).length} titik`, period ? period.name : 'tanpa periode']
+          [last && `ke ${last.label}`, km > 0 && formatDistance(km), `${allPoints(trip).length} titik`, period ? period.name : 'tanpa periode', routeState(trip) === 'manual' && 'garis manual', routeState(trip) === 'belum' && 'belum diconvert']
             .filter(Boolean).join(' · ')))));
 }
 
@@ -30,12 +30,12 @@ export function tripList(trips, emptyText) {
 
 export function wrappedCard(period) {
   const w = wrappedWindow(period);
-  const title = `Rekap Liburans: ${period.name}`;
+  const title = `Wrapped: ${period.name}`;
   if (w.state === 'open') {
     return h('div', { class: 'wrapped-card open' },
       h('h2', {}, title),
       h('p', {}, `Sudah dibuka. Tersedia sampai ${formatDate(w.last)} (${w.daysLeft} hari lagi).`),
-      h('a', { class: 'btn accent', href: `#/wrapped/${period.id}` }, 'Buka rekap'));
+      h('a', { class: 'btn accent', href: `#/wrapped/${period.id}` }, 'Tonton Wrapped'));
   }
   if (w.state === 'locked') {
     return h('div', { class: 'wrapped-card' },
@@ -44,7 +44,7 @@ export function wrappedCard(period) {
   }
   return h('div', { class: 'wrapped-card' },
     h('h2', {}, title),
-    h('p', {}, 'Rekap sudah berakhir. Data perjalanan tetap aman.'));
+    h('p', {}, 'Wrapped udah tutup. Data trip tetap aman.'));
 }
 
 export function periodRange(period) {
@@ -55,7 +55,7 @@ export function periodRange(period) {
 export function storedImage(id, alt, cleanups) {
   const img = h('img', { alt, loading: 'lazy' });
   getFile(id).then((blob) => {
-    if (!blob) { img.alt = `${alt} (file tidak ditemukan)`; return; }
+    if (!blob) { img.alt = `${alt} (file ga ketemu)`; return; }
     const url = URL.createObjectURL(blob);
     cleanups.push(() => URL.revokeObjectURL(url));
     img.src = url;

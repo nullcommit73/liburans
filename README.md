@@ -1,67 +1,50 @@
 # liburans
 
-Website untuk mencatat perjalanan liburan, melihat jejaknya di peta OpenStreetMap, dan membuka rekapnya setelah periode liburan selesai.
+Peta trip liburan bergaya game. Rute digambar lewat jalan atau rel yang sebenarnya, dan setiap periode liburan ditutup dengan Wrapped.
 
-## Menjalankan
+Buka: https://nullcommit73.github.io/liburans/
 
-Tidak ada langkah build. Sajikan folder ini lewat server statis:
+## Yang ada di v2
 
-```
-python3 -m http.server 8000
-```
+- **Peta utama** semua trip, dengan filter periode dan moda, mode gelap dan terang.
+- **SRM (Smart Route Measure)**: tambah titik lewat pencarian atau ketuk peta, pilih moda tiap segmen, lalu convert. Moda: mobil (boleh tol atau tidak), motor, KRL, LRT, MRT, kereta, Whoosh, jalan kaki, sepeda, pesawat, kapal.
+- **Titik bantu**: geser tombol + di tengah garis kalau rute hitungan salah jalan. Titik bantu tidak dihitung sebagai tempat.
+- **Wrapped**: putar ulang rute, musik yang dibuat dari kode, latar yang ikut ketukan, gambar per slide, PDF.
+- Profil dan avatar, bisa dipasang ke layar utama HP, backup JSON.
 
-Lalu buka `http://localhost:8000`. Membuka `index.html` langsung dari file tidak bisa: modul JavaScript diblokir dan server tile menolak permintaan tanpa Referer.
+Trip dari v1 tetap ada sebagai garis manual sampai dipindah ke SRM. Backup v1 masih bisa dipulihkan.
 
-Untuk GitHub Pages: **Settings → Pages → Deploy from a branch → `main` / root**. Semua path relatif dan routing memakai `#`, jadi muat ulang tidak menghasilkan 404.
+## Cara pakai
 
-Tes logika (Node 20 atau lebih baru):
+Panduan PC dan HP ada di tombol `?` di dalam aplikasi.
 
-```
-npm test
-```
+1. Pencet **+ Trip**, isi judul dan tanggal.
+2. Tambah titik berangkat dan tujuan.
+3. Pilih moda, lalu **Gas convert rute**.
+4. Simpan.
 
-## Aturan
+## Data dan privasi
 
-| Hal | Aturan |
+Tanpa akun. Trip, cerita, dan foto disimpan di browser. Yang keluar dari perangkat:
+
+| Layanan | Dikirim |
 |---|---|
-| Periode | Libur Akhir Tahun, Libur Naik Kelas, Libur Lainnya. Tanggal awal dan akhir ikut dihitung. |
-| Preset | Libur Akhir Tahun 14 Desember 2026 sampai 10 Januari 2027, dibuat sekali, boleh diubah atau dihapus. |
-| Masuk periode | Ditentukan tanggal berangkat. Kalau cocok dengan beberapa periode, pengguna memilih. |
-| Jarak | Garis lurus antar titik (haversine). Bukan jarak jalan. |
-| Durasi | Hanya kalau jam berangkat dan jam tiba terisi. Zona WIB, WITA, atau WIT per jam. |
-| Lokasi sama | Berjarak 200 meter atau kurang. Titik rumah tidak dihitung. Tanpa titik rumah, titik berangkat tiap perjalanan yang tidak dihitung. |
-| Rekap | Dibuka sehari setelah periode selesai (Asia/Jakarta) selama 14 hari kalender. Mengubah tanggal periode menghitung ulang. |
+| OpenFreeMap | permintaan potongan peta |
+| Photon (komoot) | kata pencarian, koordinat yang dicari namanya |
+| Valhalla FOSSGIS | koordinat rute jalan |
 
-## Data
+Server publik ini gratis dan tanpa jaminan. Permintaan rute dibatasi satu per detik.
 
-Semua tersimpan di IndexedDB browser: periode, perjalanan, gambar, dan titik rumah. Tidak ada akun atau sinkronisasi. Draf form, tema, dan cache pencarian ada di localStorage.
+## Data rel
 
-```
-period { id, type, name, description, start, end, createdAt }
-trip   { id, title, startDate, endDate, periodId, startTime, startZone, endTime, endZone,
-         story, notes, transport, favorite,
-         legs: { pergi: [point], pulang: [point] },
-         photos: [{ id, kind: "foto" | "gps", caption }] }
-point  { label, lat, lng, order, type, admin: { kota, provinsi } }
-```
+`data/rail-id.json` dibuat dari OpenStreetMap oleh workflow **Data rel** (`.github/workflows/rail-data.yml`). Untuk memperbarui: tab **Actions** di GitHub, pilih **Data rel**, lalu **Run workflow**. Jarak dan jalur rel mengikuti kelengkapan data OSM saat file dibuat.
 
-Backup: halaman **Data → Unduh backup**. Pulihkan lewat halaman yang sama, pilih gabung atau ganti semua.
+## Pengembangan
 
-## Layanan luar
+Tanpa build. Sajikan folder ini dengan server statis, misalnya `python3 -m http.server`. Tes logika: `npm test`.
 
-- Tile: `https://tile.openstreetmap.org/{z}/{x}/{y}.png` ([aturan](https://operations.osmfoundation.org/policies/tiles/))
-- Pencarian dan nama titik: `https://nominatim.openstreetmap.org` ([aturan](https://operations.osmfoundation.org/policies/nominatim/))
+Demo Wrapped dengan data contoh (tidak disimpan): `#/wrapped/demo`.
 
-Keduanya layanan sukarela tanpa jaminan ketersediaan. Pencarian hanya berjalan saat tombol Cari ditekan, diantre satu permintaan per 1,1 detik per tab, dan di-cache. Batas 1 permintaan per detik berlaku untuk gabungan semua pengguna, jadi situs ini cocok untuk pemakaian pribadi dan segelintir teman, bukan publik luas.
+## Kredit
 
-## Batasan
-
-- Tidak ada rute mengikuti jalan.
-- Tidak bisa dipakai offline.
-- Rekap dibagikan sebagai gambar atau PDF, bukan tautan.
-- Gambar ekspor memperlihatkan garis rute di atas grid, tanpa bentuk pulau.
-- Tanggal rekap memakai jam perangkat, jadi bisa diakali dengan mengubah jam.
-
-## Pihak ketiga
-
-Leaflet 1.9.4 (BSD-2-Clause, `vendor/leaflet/LICENSE`), font Bebas Neue dan Merriweather Sans (OFL, `fonts/`), data peta © OpenStreetMap contributors (ODbL).
+Data peta © OpenStreetMap contributors (ODbL). Tile dari OpenFreeMap dan OpenMapTiles. MapLibre GL JS (BSD-3). Font Figtree (OFL).

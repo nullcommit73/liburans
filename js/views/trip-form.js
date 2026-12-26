@@ -2,17 +2,17 @@ import { h, field, showErrors, toast, fill, ask } from '../util.js';
 import { validateTrip, periodsForDate, tripDuration, formatDuration, cleanTrip, ZONES, formatRange } from '../model.js';
 import { state, saveTrip, saveFile, newId } from '../store.js';
 import { preparePhoto, preparePng } from '../images.js';
-import { routeEditor } from './route-editor.js';
+import { srmEditor } from '../srm.js';
 import { storedImage } from './common.js';
 
 const blank = () => ({
   id: newId(), title: '', startDate: '', endDate: '', periodId: null, startTime: '', startZone: 'WIB', endTime: '', endZone: 'WIB',
-  story: '', notes: '', transport: '', favorite: false, legs: { pergi: [], pulang: [] }, photos: [], createdAt: Date.now()
+  story: '', notes: '', transport: '', favorite: false, legs: { pergi: [], pulang: [] }, srm: true, paths: {}, photos: [], createdAt: Date.now()
 });
 
 export function tripFormView(root, [id], cleanups, query) {
   const existing = state.trips.find((t) => t.id === id);
-  if (id && !existing) { root.append(h('p', { class: 'empty' }, 'Perjalanan tidak ditemukan.')); return; }
+  if (id && !existing) { root.append(h('p', { class: 'empty' }, 'Trip ga ketemu.')); return; }
   const draftKey = `liburans-draft-${id || 'baru'}`;
   const source = existing ? structuredClone(existing) : blank();
 
@@ -40,6 +40,8 @@ export function tripFormView(root, [id], cleanups, query) {
   window.addEventListener('pagehide', flush);
   cleanups.push(() => window.removeEventListener('pagehide', flush));
 
+  if (query.get('srm') && !data.srm) { data.srm = true; dirty = true; }
+  const editor = srmEditor(data, changed, cleanups);
   const periodBox = h('div');
   const durationNote = h('p', { class: 'hint', 'aria-live': 'polite' });
   const photoBox = h('ul', { class: 'thumbs' });
@@ -51,7 +53,7 @@ export function tripFormView(root, [id], cleanups, query) {
       data.periodId = preferred ? preferred.id : matches.length === 1 ? matches[0].id : null;
     }
     const hint = !data.startDate ? 'Pilih tanggal berangkat dulu.'
-      : !matches.length ? 'Tanggal ini di luar semua periode. Perjalanan disimpan tanpa periode.'
+      : !matches.length ? 'Tanggal ini di luar semua periode. Trip disimpan tanpa periode.'
         : matches.length > 1 ? 'Tanggal ini masuk beberapa periode.' : '';
     fill(periodBox, field('Periode liburan', h('select', {
       value: data.periodId ?? 'pilih',
@@ -97,7 +99,7 @@ export function tripFormView(root, [id], cleanups, query) {
         const blob = kind === 'gps' ? await preparePng(file) : await preparePhoto(file);
         data.photos.push({ id: await saveFile(blob), kind, caption: '' });
       } catch (err) {
-        toast(err.name === 'QuotaExceededError' ? 'Penyimpanan penuh. Gambar tidak tersimpan.' : err.message);
+        toast(err.name === 'QuotaExceededError' ? 'Penyimpanan penuh. Gambar ga kesimpen.' : err.message);
       }
     }
     if (--pending === 0) busy.textContent = '';
@@ -113,7 +115,7 @@ export function tripFormView(root, [id], cleanups, query) {
     restored && h('div', { class: 'notice' },
       h('p', {}, 'Draf yang belum disimpan sudah dipulihkan.'),
       h('button', { type: 'button', class: 'btn small ghost', onclick: () => { done = true; localStorage.removeItem(draftKey); window.dispatchEvent(new HashChangeEvent('hashchange')); } }, 'Buang draf')),
-    field('Judul perjalanan', input('title', 'text', { maxlength: '120' }), { id: 'title' }),
+    field('Judul trip', input('title', 'text', { maxlength: '120' }), { id: 'title' }),
     h('div', { class: 'grid2' },
       field('Tanggal berangkat', input('startDate', 'date', {}, onDate), { id: 'startDate' }),
       field('Tanggal pulang (opsional)', input('endDate', 'date', {}, renderDuration), { id: 'endDate', hint: 'Isi kalau lebih dari satu hari.' })),
@@ -121,7 +123,7 @@ export function tripFormView(root, [id], cleanups, query) {
     h('fieldset', {},
       h('legend', {}, 'Rute'),
       h('div', { 'data-field': 'points' }, h('p', { class: 'error', role: 'alert' })),
-      routeEditor(data.legs, changed, cleanups)),
+      editor.element),
     h('details', { open: !!(data.startTime || data.endTime || data.transport || data.story || data.notes || data.photos.length) },
       h('summary', {}, 'Jam, cerita, dan foto (opsional)'),
       h('div', { class: 'grid2' },
@@ -129,13 +131,13 @@ export function tripFormView(root, [id], cleanups, query) {
         field('Jam tiba', h('div', { class: 'time' }, input('endTime', 'time', { 'aria-label': 'Jam tiba' }, renderDuration), zoneSelect('endZone', 'Zona waktu tiba')), { id: 'endTime' })),
       durationNote,
       field('Transportasi', input('transport', 'text', { maxlength: '200' }), { id: 'transport' }),
-      field('Cerita perjalanan', h('textarea', { rows: '4', maxlength: '4000', value: data.story, oninput: bind('story') }), { id: 'story' }),
-      field('Catatan pribadi', h('textarea', { rows: '2', maxlength: '2000', value: data.notes, oninput: bind('notes') }), { id: 'notes', hint: 'Tidak ikut tampil di rekap dan ekspor.' }),
-      picker('Foto perjalanan', 'image/*', 'foto'),
+      field('Cerita trip', h('textarea', { rows: '4', maxlength: '4000', value: data.story, oninput: bind('story') }), { id: 'story' }),
+      field('Catatan pribadi', h('textarea', { rows: '2', maxlength: '2000', value: data.notes, oninput: bind('notes') }), { id: 'notes', hint: 'Ga ikut tampil di rekap dan ekspor.' }),
+      picker('Foto trip', 'image/*', 'foto'),
       picker('Gambar GPS Speedometer (PNG)', 'image/png', 'gps'),
       busy,
       photoBox),
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: data.favorite, onchange: bind('favorite') }), 'Tandai sebagai perjalanan favorit'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: data.favorite, onchange: bind('favorite') }), 'Jadiin trip favorit'),
     h('div', { class: 'row end sticky' },
       h('button', {
         type: 'button', class: 'btn ghost',
@@ -146,13 +148,14 @@ export function tripFormView(root, [id], cleanups, query) {
           location.hash = existing ? `#/trip/${existing.id}` : '#/';
         }
       }, 'Batal'),
-      h('button', { type: 'submit', class: 'btn accent' }, 'Simpan perjalanan')));
+      h('button', { type: 'submit', class: 'btn accent' }, 'Simpan trip')));
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (pending) { toast('Tunggu gambar selesai disimpan.'); return; }
     const errors = validateTrip(data, state.periods);
     showErrors(form, errors);
+    editor.prune();
     if (Object.keys(errors).length) return;
     const button = form.querySelector('[type=submit]');
     button.disabled = true;
@@ -161,7 +164,7 @@ export function tripFormView(root, [id], cleanups, query) {
       await saveTrip(clean);
       done = true;
       localStorage.removeItem(draftKey);
-      toast('Perjalanan disimpan.');
+      toast('Trip disimpan.');
       location.hash = `#/trip/${clean.id}`;
     } catch {
       button.disabled = false;
@@ -169,7 +172,7 @@ export function tripFormView(root, [id], cleanups, query) {
     }
   });
 
-  root.append(h('h1', {}, existing ? 'Ubah perjalanan' : 'Catat perjalanan'), form);
+  root.append(form);
   renderPeriod();
   renderDuration();
   renderPhotos();

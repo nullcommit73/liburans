@@ -1,12 +1,14 @@
-// Two short sounds made with Web Audio: a wave for slide changes and a ship bell.
+// Interface and story sounds, all synthesised with Web Audio.
 let ctx;
 const KEY = 'liburans-muted';
 
 export const isMuted = () => localStorage.getItem(KEY) === '1';
-export const setMuted = (v) => localStorage.setItem(KEY, v ? '1' : '0');
+export const setMuted = (v) => {
+  localStorage.setItem(KEY, v ? '1' : '0');
+  window.dispatchEvent(new Event('mute'));
+};
 
-function audio() {
-  if (isMuted()) return null;
+export function audioContext() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   ctx ||= new AC();
@@ -14,38 +16,30 @@ function audio() {
   return ctx;
 }
 
-export function wave() {
-  const a = audio();
-  if (!a) return;
-  const len = a.sampleRate * 0.7;
-  const buffer = a.createBuffer(1, len, a.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / len) ** 2;
-  const src = a.createBufferSource();
-  const filter = a.createBiquadFilter();
+function tone(a, { from, to = from, at = 0, length = 0.12, level = 0.08, type = 'sine' }) {
+  const osc = a.createOscillator();
   const gain = a.createGain();
-  src.buffer = buffer;
-  filter.type = 'lowpass';
-  filter.frequency.value = 600;
-  gain.gain.value = 0.12;
-  src.connect(filter).connect(gain).connect(a.destination);
-  src.start();
+  const t = a.currentTime + at;
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + length);
+  gain.gain.setValueAtTime(level, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  osc.connect(gain).connect(a.destination);
+  osc.start(t);
+  osc.stop(t + length + 0.02);
 }
 
-export function bell() {
-  const a = audio();
-  if (!a) return;
-  for (const [delay, freq] of [[0, 880], [0.28, 880]]) {
-    for (const [mult, level] of [[1, 0.09], [2.4, 0.035]]) {
-      const osc = a.createOscillator();
-      const gain = a.createGain();
-      const t = a.currentTime + delay;
-      osc.frequency.value = freq * mult;
-      gain.gain.setValueAtTime(level, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
-      osc.connect(gain).connect(a.destination);
-      osc.start(t);
-      osc.stop(t + 1.25);
-    }
-  }
+const SFX = {
+  click: [{ from: 520, to: 300, length: 0.07, level: 0.07, type: 'triangle' }],
+  pop: [{ from: 300, to: 760, length: 0.11, level: 0.1 }],
+  success: [{ from: 523, length: 0.1 }, { from: 659, at: 0.09, length: 0.1 }, { from: 988, at: 0.18, length: 0.28 }]
+};
+
+export function sfx(name) {
+  if (isMuted()) return;
+  // Browsers only allow audio after a tap or key press.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  const a = audioContext();
+  if (a) for (const note of SFX[name] || []) tone(a, note);
 }

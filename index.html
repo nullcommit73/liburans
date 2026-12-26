@@ -1,46 +1,73 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io https://valhalla1.openstreetmap.de; worker-src 'self' blob:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="canonical" href="https://nullcommit73.github.io/liburans/">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"liburans","url":"https://nullcommit73.github.io/liburans/","applicationCategory":"TravelApplication","inLanguage":"id","operatingSystem":"Web"}</script>
-  <title>liburans · catatan perjalanan liburan</title>
-  <meta name="description" content="Catat perjalanan liburan, lihat jejaknya di peta OpenStreetMap, lalu buka rekapnya setelah liburan selesai.">
-  <meta name="theme-color" content="#0f2b46">
+  <title>liburans · peta trip liburan</title>
+  <meta name="description" content="Catat trip liburan di peta, rutenya ngikutin jalan dan rel, lalu tonton Wrapped-nya setelah liburan selesai.">
+  <meta name="theme-color" content="#18222d">
   <meta property="og:title" content="liburans">
-  <meta property="og:description" content="Catatan perjalanan liburan dengan peta dan rekap akhir periode.">
+  <meta property="og:description" content="Catat trip liburan di peta, rutenya ngikutin jalan dan rel, lalu tonton Wrapped-nya setelah liburan selesai.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://nullcommit73.github.io/liburans/">
   <meta property="og:image" content="https://nullcommit73.github.io/liburans/og.png">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%230f2b46'/%3E%3Ccircle cx='32' cy='32' r='23' fill='none' stroke='%23d9b26f' stroke-width='2'/%3E%3Cpath d='M32 5 38 32H26Z' fill='%23c0392b'/%3E%3Cpath d='M32 59 26 32h12Z' fill='%23f4f1ea'/%3E%3Cpath d='M9 32 32 28v8ZM55 32 32 36v-8Z' fill='%23d9b26f'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='7' width='58' height='55' rx='15' fill='%23a94f06'/%3E%3Crect x='3' y='2' width='58' height='55' rx='15' fill='%23ff8a1f'/%3E%3Cpath d='M12 42C24 42 20 26 32 26' fill='none' stroke='%2318222d' stroke-width='5' stroke-linecap='round' stroke-dasharray='1 9'/%3E%3Cpath d='M43 9a12 12 0 0 1 12 12c0 9-12 21-12 21S31 30 31 21A12 12 0 0 1 43 9z' fill='%2318222d'/%3E%3Ccircle cx='43' cy='21' r='5' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/wrapped.css">
 </head>
 <body>
-  <a class="skip" href="#main">Lompat ke isi</a>
-  <header class="top">
-    <a class="brand" href="#/">liburans</a>
-    <nav aria-label="Menu utama">
-      <a href="#/">Beranda</a>
-      <a href="#/kalender">Kalender</a>
-      <a href="#/trip-baru">Catat</a>
-      <a href="#/data">Data</a>
-    </nav>
-    <button type="button" id="theme" class="btn small ghost">Mode gelap</button>
+  <a class="skip" href="#main">Langsung ke isi</a>
+  <div id="loader" role="status">
+    <div class="loader-pin" aria-hidden="true"></div>
+    <p class="loader-name">liburans</p>
+    <div class="loader-bar"><i></i></div>
+    <p class="loader-tip">Tips: rute salah jalan? Geser tombol + di tengah garisnya.</p>
+  </div>
+  <div id="map" role="region" aria-label="Peta trip"></div>
+  <h1 class="sr-only">liburans, peta trip liburan</h1>
+  <header class="hud-left">
+    <a id="profile" class="profile" href="#/profil" aria-label="Buka profil"></a>
+    <div id="date" class="date-row"></div>
+    <div id="notice" class="notice-card" hidden></div>
   </header>
-  <main id="main" tabindex="-1"><p>Memuat catatan...</p></main>
-  <footer>
-    <p>Peta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Data perjalanan disimpan di perangkat ini.</p>
-    <p><a href="#/data">Privasi dan data</a> · Dibuat oleh <a href="https://github.com/nullcommit73" target="_blank" rel="noopener">nullcommit73</a> · <a href="https://github.com/nullcommit73/liburans/issues" target="_blank" rel="noopener">Laporkan masalah</a></p>
-  </footer>
-  <noscript><p>liburans butuh JavaScript untuk berjalan.</p></noscript>
+  <div class="hud-right">
+    <a class="btn accent" href="#/trip-baru" data-icon="plus">Trip</a>
+    <a class="round" href="#/bantuan" data-icon="help" aria-label="Cara pakai" title="Cara pakai"></a>
+    <button type="button" id="mute" class="round" aria-label="Suara"></button>
+    <button type="button" id="theme" class="round" aria-label="Ganti mode terang atau gelap"></button>
+  </div>
+  <div class="hud-zoom">
+    <button type="button" id="zoom-in" class="round" data-icon="plus" aria-label="Perbesar"></button>
+    <button type="button" id="zoom-out" class="round" data-icon="minus" aria-label="Perkecil"></button>
+    <button type="button" id="filter-btn" class="round" data-icon="filter" aria-label="Filter peta" aria-expanded="false"></button>
+  </div>
+  <div id="filter" class="filter-pop glass" hidden></div>
+  <section id="panel" class="panel" data-size="half" aria-labelledby="panel-title" hidden>
+    <button type="button" id="grab" class="grab" aria-label="Ubah tinggi panel"></button>
+    <div class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button type="button" id="panel-close" class="round small" data-icon="close" aria-label="Tutup panel"></button>
+    </div>
+    <main id="main" tabindex="-1"></main>
+  </section>
+  <nav id="dock" class="dock glass" aria-label="Menu utama">
+    <a href="#/" aria-current="page" data-tab="peta" data-icon="map"><span>Peta</span><b class="count" hidden></b></a>
+    <a href="#/trip" data-tab="trip" data-icon="route"><span>Trip</span><b class="count" hidden></b></a>
+    <a href="#/periode" data-tab="periode" data-icon="calendar"><span>Periode</span><b class="count" hidden></b></a>
+    <a href="#/wrapped" data-tab="wrapped" data-icon="star"><span>Wrapped</span><b class="count" hidden></b></a>
+    <a href="#/data" data-tab="data" data-icon="data"><span>Data</span><b class="count" hidden></b></a>
+  </nav>
+  <noscript><p class="noscript">liburans butuh JavaScript untuk jalan.</p></noscript>
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="print-root"></div>
-  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="vendor/maplibre/maplibre-gl-csp.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

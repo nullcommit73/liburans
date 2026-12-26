@@ -1,12 +1,12 @@
 // IndexedDB storage plus an in-memory copy that the views read from.
-import { PRESET_PERIOD, cleanPeriod, cleanTrip, cleanPoint, isId } from './model.js';
+import { PRESET_PERIOD, cleanPeriod, cleanTrip, cleanPoint, cleanProfile, isId } from './model.js';
 
 const DB_NAME = 'liburans';
 const STORES = ['periods', 'trips', 'files', 'meta'];
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 let db;
 
-export const state = { periods: [], trips: [], home: null, broken: 0, lastBackup: 0, changedAt: 0 };
+export const state = { periods: [], trips: [], home: null, profile: { name: '', avatar: '' }, broken: 0, lastBackup: 0, changedAt: 0 };
 
 export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
@@ -46,6 +46,7 @@ async function reload() {
   // Damaged records stay in the database; they are only left out of the views.
   state.broken = periods.length + trips.length - state.periods.length - state.trips.length;
   state.home = cleanPoint(await getMeta('home'));
+  state.profile = cleanProfile(await getMeta('profile'));
   state.lastBackup = (await getMeta('lastBackup')) || 0;
   state.changedAt = (await getMeta('changedAt')) || 0;
 }
@@ -91,6 +92,12 @@ export async function setHome(point) {
   state.home = point;
 }
 
+export async function setProfile(profile) {
+  state.profile = cleanProfile(profile);
+  await setMeta('profile', state.profile);
+  await setMeta('changedAt', Date.now());
+}
+
 export async function saveFile(blob) {
   const id = newId();
   await put('files', { id, blob });
@@ -127,7 +134,7 @@ export async function exportData() {
       if (blob) files.push({ id: f.id, data: await toDataUrl(blob) });
     }
   }
-  return { app: 'liburans', version: 1, exportedAt: new Date().toISOString(), periods: state.periods, trips: state.trips, home: state.home, files };
+  return { app: 'liburans', version: 2, exportedAt: new Date().toISOString(), periods: state.periods, trips: state.trips, home: state.home, profile: state.profile, files };
 }
 
 export async function markBackup() {
@@ -148,7 +155,7 @@ function dataUrlToBlob(url) {
 export function parseBackup(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error('File ini bukan JSON yang valid.'); }
-  if (!raw || raw.app !== 'liburans' || raw.version !== 1 || !Array.isArray(raw.periods) || !Array.isArray(raw.trips)) {
+  if (!raw || raw.app !== 'liburans' || ![1, 2].includes(raw.version) || !Array.isArray(raw.periods) || !Array.isArray(raw.trips)) {
     throw new Error('File ini bukan backup liburans.');
   }
   const periods = raw.periods.map(cleanPeriod).filter(Boolean);
@@ -157,7 +164,7 @@ export function parseBackup(text) {
     .map((f) => ({ id: f?.id, blob: dataUrlToBlob(f?.data) }))
     .filter((f) => isId(f.id) && f.blob);
   const skipped = raw.periods.length - periods.length + raw.trips.length - trips.length;
-  return { periods, trips, files, home: cleanPoint(raw.home), skipped };
+  return { periods, trips, files, home: cleanPoint(raw.home), profile: cleanProfile(raw.profile), skipped };
 }
 
 export async function restore(data, mode) {
@@ -166,6 +173,7 @@ export async function restore(data, mode) {
     data.periods.forEach((p) => s('periods').put(p));
     data.trips.forEach((t) => s('trips').put(t));
     data.files.forEach((f) => s('files').put(f));
+    if (data.profile?.name && (mode === 'replace' || !state.profile.name)) s('meta').put({ id: 'profile', value: data.profile });
     if (data.home && (mode === 'replace' || !state.home)) s('meta').put({ id: 'home', value: data.home });
   });
   await touched();
